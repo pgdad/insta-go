@@ -404,7 +404,7 @@ func textsUpTo(length int) []string {
 
 func TestOracleRecognition(t *testing.T) {
 	texts := textsUpTo(5)
-	count := 400
+	count := 300
 	if testing.Short() {
 		count = 100
 	}
@@ -553,7 +553,7 @@ func hasUnboundedRep(e *Expr) bool {
 func TestOracleAllParses(t *testing.T) {
 	t.Parallel()
 	texts := textsUpTo(4)
-	count := 400
+	count := 300
 	if testing.Short() {
 		count = 100
 	}

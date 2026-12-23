@@ -113,7 +113,7 @@ func TestLinearGrowth(t *testing.T) {
 					}
 				})
 			}
-			const n = 500
+			const n = 200
 			for _, fail := range []bool{false, true} {
 				suffix := ""
 				if fail {

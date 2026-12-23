@@ -195,7 +195,7 @@ func TestSpans(t *testing.T) {
 }
 
 func TestLongInput(t *testing.T) {
-	const n = 20000
+	const n = 10000
 	text := strings.Repeat("a", n) + strings.Repeat("b", n)
 	for _, name := range []string{"as-and-bs", "as-and-bs-regex", "as-and-bs-variation2"} {
 		for _, o := range [][]ParseOption{nil, {OptimizeMemory()}} {

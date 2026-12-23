@@ -68,7 +68,7 @@ type diffParses struct {
 
 // diffStats counts what was compared, and what could not be.
 type diffStats struct {
-	texts, sets, parses, spans, failures                                        atomic.Int64
+	texts, sets, parses, spans, failures                            atomic.Int64
 	cutOff, missed, printed, order, spansSkipped, optimizedMistakes atomic.Int64
 }
 
