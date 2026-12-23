@@ -37,6 +37,11 @@ func repetitionOf(body *pnode) *repetition {
 	return nil
 }
 
+// maxAlternatives limits how many parses of the header, or of one item, are
+// considered. If they are more ambiguous than that, perhaps even infinitely so,
+// trying them all would take longer than the ordinary method.
+const maxAlternatives = 100
+
 // parse parses text. It fails for some texts that do match the grammar, namely
 // when finding the parse takes more than one item of lookahead, so if ok is
 // false the caller has to fall back to the ordinary method.
@@ -52,7 +57,11 @@ func (rep *repetition) parse(text string, trace io.Writer) (res *seq, ok bool) {
 	if rep.header != nil {
 		found := false
 		p := begin(rep.header, 0)
+		n := 0
 		for r, ok := p.next(); ok; r, ok = p.next() {
+			if n++; n > maxAlternatives {
+				return nil, false
+			}
 			if !found || r.end >= index {
 				found, sofar, index = true, r.val, r.end
 			}
@@ -64,7 +73,7 @@ func (rep *repetition) parse(text string, trace io.Writer) (res *seq, ok bool) {
 
 	items := begin(rep.item, index)
 	r, ok := items.next()
-	for ok {
+	for n := 1; ok && n <= maxAlternatives; n++ {
 		if r.end == index {
 			return nil, false
 		}
@@ -80,7 +89,7 @@ func (rep *repetition) parse(text string, trace io.Writer) (res *seq, ok bool) {
 		if first, more := following.next(); more {
 			sofar = concat(sofar, r.val)
 			index = r.end
-			items, r = following, first
+			items, r, n = following, first, 0
 			continue
 		}
 		r, ok = items.next()

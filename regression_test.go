@@ -37,3 +37,19 @@ func TestPrintLookaheadOperand(t *testing.T) {
 		}
 	}
 }
+
+func TestOptimizeMemoryInfiniteAmbiguity(t *testing.T) {
+	tests := []struct {
+		grammar, text string
+		ok            bool
+	}{
+		{"S = A 'b'+\nA = A | 'a'", "abb", true}, // ambiguous header
+		{"S = A*\nA = A | 'a'", "ab", false},     // ambiguous item
+	}
+	for _, tt := range tests {
+		_, err := insta.MustNew(tt.grammar).Parse(tt.text, insta.OptimizeMemory())
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: parsing %q: got error %v, want success %t", tt.grammar, tt.text, err, tt.ok)
+		}
+	}
+}
