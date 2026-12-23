@@ -21,3 +21,19 @@ func TestEqualRegexpsInSequence(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+func TestPrintLookaheadOperand(t *testing.T) {
+	for _, grammar := range []string{
+		`S = (&"a")*`,
+		`S = (!"a")+`,
+		`S = (!"a")?`,
+		`S = &(!"a")`,
+		`S = !(!"a" "b")`,
+		`S = &"a"+ !"b" <!"c">`,
+	} {
+		p := insta.MustNew(grammar)
+		if got := p.String(); got != grammar {
+			t.Errorf("got  %s\nwant %s", got, grammar)
+		}
+	}
+}

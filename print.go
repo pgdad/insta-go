@@ -22,7 +22,8 @@ func (e *Expr) String() string {
 
 // bare formats e without regard to e.hide.
 func (e *Expr) bare() string {
-	compound := []op{opAlt, opOrd, opCat}
+	// These need parentheses as the operand of a prefix or postfix operator.
+	compound := []op{opAlt, opOrd, opCat, opLook, opNeg}
 	switch e.op {
 	case opEpsilon:
 		return "ε"
