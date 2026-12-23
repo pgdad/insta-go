@@ -229,7 +229,15 @@ func (p *parse) next() (result, bool) {
 			continue
 		}
 		if !p.found {
-			return result{}, false
+			// Without a success in the first generation there is none
+			// at all. Later ones may bring up only parses known
+			// already, but there may be others still to come.
+			if p.generation > 0 {
+				p.dropDeadEnds()
+			}
+			if p.generation == 0 || len(p.nextStack) == 0 {
+				return result{}, false
+			}
 		}
 		p.found = false
 		p.stack, p.nextStack = p.nextStack, p.stack

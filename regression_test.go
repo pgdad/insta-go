@@ -22,3 +22,30 @@ func TestNegationOrder(t *testing.T) {
 		wantParses(t, MustNew(g), "a", nil, `[:S "a"]`)
 	}
 }
+
+// TestNoLostParses has grammars where one alternative brings up a parse that is
+// known already before it brings up a new one.
+func TestNoLostParses(t *testing.T) {
+	for _, g := range []string{
+		"S = 'b'? / ('b' 'a' | A?); A = 'a'*",
+		"S = 'b'? / (A? | 'b' 'a'); A = 'a'*",
+		"S = 'b'? | ('b' 'a' | A?); A = 'a'*",
+		"S = 'b'? / X; <X> = A?; A = 'a'*",
+		"S = 'b'? / X; <X> = Y? 'b'?; <Y> = Z | 'b'; <Z> = 'b'? / A; A = 'a'*",
+	} {
+		wantParses(t, MustNew(g), "", nil, `[:S]`, `[:S [:A]]`)
+	}
+	// It must still terminate if a dead end has infinitely many results.
+	for _, g := range []string{
+		"S = 'a' | D 'z'; D = D | 'a'",
+		"S = 'a' | D 'z'; D = (D | 'a')+",
+		"S = 'a' | &D 'a'; D = D | 'a'",
+		"S = 'a' | !D 'a'; D = D | 'a'",
+	} {
+		wantParses(t, MustNew(g), "a", nil, `[:S "a"]`)
+	}
+	wantParses(t, MustNew("S = 'a' | <D>; D = D | 'a'"), "a", nil, `[:S "a"]`, `[:S]`)
+	wantParses(t, grammarOf(t,
+		Rule{"S", Alt(String("a"), Cat(Rep(1, 2, NT("D")), String("z")), Cat(Rep(1, Unbounded, NT("D")), String("z")))},
+		Rule{"D", Alt(NT("D"), String("a"))}), "a", nil, `[:S "a"]`)
+}
