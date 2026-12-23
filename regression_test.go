@@ -63,3 +63,20 @@ func TestCommentsInBadGrammar(t *testing.T) {
 		}
 	}
 }
+
+// Items or headers with infinitely many parses used to cause an endless loop.
+func TestOptimizeMemoryInfiniteAmbiguity(t *testing.T) {
+	for _, g := range []string{
+		"S = A+; A = A | 'a'",
+		"S = 'a' A*; A = A | 'a'",
+		"S = A 'a'+; A = A | 'a'",
+		"S = A B 'a'+; A = A | 'a'; B = ε",
+	} {
+		p := MustNew(g)
+		wantParses(t, p, "ab", nil)
+		tree, err := p.Parse("aaa", OptimizeMemory())
+		if err != nil || tree.Text() != "aaa" {
+			t.Errorf("%s: got %s, error %v", g, tree, err)
+		}
+	}
+}
