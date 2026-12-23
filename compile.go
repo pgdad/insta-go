@@ -160,6 +160,10 @@ func compileStdRegexp(pattern string) (Matcher, error) {
 	}
 	re, err := regexp.Compile(`\A(?:` + pattern + `)`)
 	if err != nil {
+		// The pattern ends in a \Q quotation without \E.
+		re, err = regexp.Compile(`\A(?:` + pattern + `\E)`)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return reMatcher{re}, nil
