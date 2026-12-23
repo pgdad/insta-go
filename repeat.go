@@ -37,14 +37,13 @@ func repetitionOf(body *pnode) *repetition {
 	return nil
 }
 
-// maxAlternatives limits how many parses of the header, or of one item, are
-// considered. If they are more ambiguous than that, perhaps even infinitely so,
-// trying them all would take longer than the ordinary method.
-const maxAlternatives = 100
-
 // parse parses text. It fails for some texts that do match the grammar, namely
 // when finding the parse takes more than one item of lookahead, so if ok is
 // false the caller has to fall back to the ordinary method.
+//
+// A piece may be ambiguous, and have infinitely many parses. The engine reports
+// one parse for every possible end before it reports a second one for any end,
+// so everything useful has been seen when an end comes up again.
 func (rep *repetition) parse(text string, trace io.Writer) (res *seq, ok bool) {
 	begin := func(expr *pnode, index int) *parse {
 		p := newParse(text, -1, trace)
@@ -55,25 +54,23 @@ func (rep *repetition) parse(text string, trace io.Writer) (res *seq, ok bool) {
 	var sofar *seq
 	index := 0
 	if rep.header != nil {
-		found := false
+		seen := make(map[int]bool)
 		p := begin(rep.header, 0)
-		n := 0
-		for r, ok := p.next(); ok; r, ok = p.next() {
-			if n++; n > maxAlternatives {
-				return nil, false
+		for r, ok := p.next(); ok && !seen[r.end]; r, ok = p.next() {
+			if len(seen) == 0 || r.end > index {
+				sofar, index = r.val, r.end
 			}
-			if !found || r.end >= index {
-				found, sofar, index = true, r.val, r.end
-			}
+			seen[r.end] = true
 		}
-		if !found {
+		if len(seen) == 0 {
 			return nil, false
 		}
 	}
 
 	items := begin(rep.item, index)
 	r, ok := items.next()
-	for n := 1; ok && n <= maxAlternatives; n++ {
+	tried := make(map[int]bool) // ends of the results of items so far
+	for ok && !tried[r.end] {
 		if r.end == index {
 			return nil, false
 		}
@@ -89,9 +86,11 @@ func (rep *repetition) parse(text string, trace io.Writer) (res *seq, ok bool) {
 		if first, more := following.next(); more {
 			sofar = concat(sofar, r.val)
 			index = r.end
-			items, r, n = following, first, 0
+			items, r = following, first
+			clear(tried)
 			continue
 		}
+		tried[r.end] = true
 		r, ok = items.next()
 	}
 	return nil, false

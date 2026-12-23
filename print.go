@@ -22,7 +22,8 @@ func (e *Expr) String() string {
 
 // bare formats e without regard to e.hide.
 func (e *Expr) bare() string {
-	// These need parentheses as the operand of a prefix or postfix operator.
+	// Lookahead operators bind less tightly than suffixes, and cannot be
+	// applied to each other directly.
 	compound := []op{opAlt, opOrd, opCat, opLook, opNeg}
 	switch e.op {
 	case opEpsilon:
@@ -188,30 +189,19 @@ func quoteRegexp(pattern string) string {
 	b.WriteString(`#"`)
 	escaped := false
 	for _, c := range []byte(pattern) {
-		if escaped {
-			b.WriteByte(c)
+		if i := strings.IndexByte("\n\t\r\f\v", c); i >= 0 {
+			if !escaped {
+				b.WriteByte('\\')
+			}
+			b.WriteByte("ntrfv"[i])
 			escaped = false
 			continue
 		}
-		switch c {
-		case '\\':
-			escaped = true
-			b.WriteByte(c)
-		case '"':
-			b.WriteString(`\"`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\v':
-			b.WriteString(`\v`)
-		default:
-			b.WriteByte(c)
+		if c == '"' && !escaped {
+			b.WriteByte('\\')
 		}
+		b.WriteByte(c)
+		escaped = c == '\\' && !escaped
 	}
 	b.WriteByte('"')
 	return b.String()

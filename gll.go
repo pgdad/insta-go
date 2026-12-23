@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -45,6 +46,26 @@ type memo struct {
 	fullListeners []*listener // want results that reach the end of text
 	results       resultSet   // results that do not reach the end of text
 	fullResults   resultSet   // results that do
+
+	// repeated is used if expr is a repetition. For plain and for full
+	// requests, it has the content and end of every sequence of items from
+	// which the repetition was continued. Different paths can lead to the
+	// same state if content is hidden, for example with whitespace that can
+	// be split in several ways. Following all of them would take
+	// exponential time.
+	repeated *[2]resultSet
+}
+
+// repeatedFrom records that the repetition m continues after the items in r. It
+// returns false if that is not new.
+func (m *memo) repeatedFrom(r result, full bool) bool {
+	if m.repeated == nil {
+		m.repeated = new([2]resultSet)
+	}
+	if full {
+		return m.repeated[1].add(r)
+	}
+	return m.repeated[0].add(r)
 }
 
 // A resultSet is a set that remembers insertion order.
@@ -228,7 +249,15 @@ func (p *parse) next() (result, bool) {
 			continue
 		}
 		if !p.found {
-			return result{}, false
+			// Without a success in the first generation there is none
+			// at all. Later ones may bring up only parses known
+			// already, but there may be others still to come.
+			if p.generation > 0 {
+				p.dropDeadEnds()
+			}
+			if p.generation == 0 || len(p.nextStack) == 0 {
+				return result{}, false
+			}
 		}
 		p.found = false
 		p.stack, p.nextStack = p.nextStack, p.stack
@@ -236,16 +265,18 @@ func (p *parse) next() (result, bool) {
 	}
 }
 
-// runFallback runs the most recent fallback at the rightmost position.
+// runFallback runs the most recent fallback at the rightmost position that
+// does not have to wait for another one.
 func (p *parse) runFallback() {
 	at := p.fallbackAt[0]
 	list := p.fallbacks[at]
-	f := list[len(list)-1]
+	i := readyFallback(list)
+	f := list[i]
 	if len(list) == 1 {
 		delete(p.fallbacks, at)
 		heap.Pop(&p.fallbackAt)
 	} else {
-		p.fallbacks[at] = list[:len(list)-1]
+		p.fallbacks[at] = slices.Delete(list, i, i+1)
 	}
 	if p.trace != nil {
 		p.logf("Exhausted results for %s\n", p.describe(f.memo))
@@ -256,6 +287,44 @@ func (p *parse) runFallback() {
 	case !f.memo.hasResult():
 		p.succeed(f.target, nil, f.target.index)
 	}
+}
+
+// readyFallback returns the index of the last element of list that can run. A
+// negative lookahead cannot as long as there is another fallback that might
+// still make its operand match. If they all wait for each other, the grammar is
+// paradoxical, and it is as good as any to run the last one.
+//
+// All elements of list are for the same position, and there is no other work
+// left at this position or further to the right.
+func readyFallback(list []fallback) int {
+	for i, f := range slices.Backward(list) {
+		if f.alt != nil {
+			return i
+		}
+		seen := map[*memo]bool{f.target: true}
+		if !slices.ContainsFunc(list, func(g fallback) bool {
+			return g.target != f.target && g.target.mayAffect(f.target, seen)
+		}) {
+			return i
+		}
+	}
+	return len(list) - 1
+}
+
+// mayAffect reports whether a result for m could reach target, a memo for the
+// same position, by way of the present listeners. Memos in seen are known not
+// to lead to target, and further ones are added.
+func (m *memo) mayAffect(target *memo, seen map[*memo]bool) bool {
+	if seen[m] {
+		return false
+	}
+	seen[m] = true
+	reaches := func(l *listener) bool {
+		// Whatever starts further to the left cannot influence target.
+		return l.target == target ||
+			l.target != nil && l.target.index == m.index && l.target.mayAffect(target, seen)
+	}
+	return slices.ContainsFunc(m.listeners, reaches) || slices.ContainsFunc(m.fullListeners, reaches)
 }
 
 func (p *parse) addFallback(f fallback) {
@@ -406,6 +475,9 @@ func (p *parse) receive(l *listener, r result) {
 			return
 		}
 		sofar := concat(l.sofar, r.val)
+		if !l.target.repeatedFrom(result{sofar, r.end}, l.full) {
+			return
+		}
 		if !l.full || r.end < len(p.text) {
 			p.request(r.end, l.target.expr.kids[0], &listener{
 				kind: listenPlus, full: l.full, target: l.target, sofar: sofar, prev: r.end,
