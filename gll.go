@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -240,12 +241,13 @@ func (p *parse) next() (result, bool) {
 func (p *parse) runFallback() {
 	at := p.fallbackAt[0]
 	list := p.fallbacks[at]
-	f := list[len(list)-1]
+	i := readyFallback(list)
+	f := list[i]
 	if len(list) == 1 {
 		delete(p.fallbacks, at)
 		heap.Pop(&p.fallbackAt)
 	} else {
-		p.fallbacks[at] = list[:len(list)-1]
+		p.fallbacks[at] = slices.Delete(list, i, i+1)
 	}
 	if p.trace != nil {
 		p.logf("Exhausted results for %s\n", p.describe(f.memo))
@@ -256,6 +258,21 @@ func (p *parse) runFallback() {
 	case !f.memo.hasResult():
 		p.succeed(f.target, nil, f.target.index)
 	}
+}
+
+// readyFallback returns the index of the last element of list that can run. A
+// negative lookahead cannot as long as there is another fallback that might
+// still make its operand match. If they all wait for each other, the grammar is
+// paradoxical, and it is as good as any to run the last one.
+func readyFallback(list []fallback) int {
+	for i, f := range slices.Backward(list) {
+		if f.alt != nil || !slices.ContainsFunc(list, func(g fallback) bool {
+			return g.target != f.target && f.target.expr.waitsFor[g.target.expr]
+		}) {
+			return i
+		}
+	}
+	return len(list) - 1
 }
 
 func (p *parse) addFallback(f fallback) {
