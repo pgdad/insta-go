@@ -9,8 +9,9 @@ import (
 
 // A pnode is a compiled expression. Compilation interns expressions, so that
 // two pnodes of a program are the same pointer exactly if they are
-// structurally equal. The engine relies on this to share work between equal
-// expressions wherever they occur in the grammar.
+// structurally equal, except for regexps, which are always kept separate. The
+// engine relies on this to share work between equal expressions wherever they
+// occur in the grammar.
 type pnode struct {
 	op       op
 	hide     bool
@@ -116,6 +117,13 @@ func (pr *program) intern(e *Expr, red reduction, tag string) (*pnode, error) {
 	}
 	var key strings.Builder
 	fmt.Fprintf(&key, "%d %t %d %q %q %d %d %d %d %d", e.op, e.hide, red, tag, e.text, e.lo, e.hi, e.min, e.max, e.id)
+	if e.op == opRegexp {
+		// Regexps are only equal to themselves, as in instaparse. The
+		// engine does not report the failure of a full request if the
+		// same expression was requested in the plain version before, so
+		// #'b*' #'b*' would fail without saying what was expected.
+		fmt.Fprintf(&key, " %p", e)
+	}
 	for _, k := range e.kids {
 		kid, err := pr.intern(k, reduceNone, "")
 		if err != nil {

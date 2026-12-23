@@ -130,6 +130,9 @@ func Partial() ParseOption { return func(c *parseConfig) { c.partial = true } }
 // Total makes the parser return a tree even if the text does not match. The
 // text that could not be parsed is in a node tagged [FailureTag]. The error is
 // still reported, together with the tree.
+//
+// The failure node takes the place of what the grammar expected. If all of that
+// is hidden, so is the node; add [Unhide] with [UnhideContent] to see it.
 func Total() ParseOption { return func(c *parseConfig) { c.total = true } }
 
 // Unhide makes hidden parts of the tree visible, for debugging.

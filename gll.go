@@ -641,7 +641,7 @@ func equalFold(a, b rune) bool {
 
 func (p *parse) logf(format string, args ...any) {
 	if p.trace != nil {
-		_, _ = fmt.Fprintf(p.trace, format, args...)
+		_, _ = fmt.Fprintf(p.trace, format, args...) // a failing trace must not fail the parse
 	}
 }
 

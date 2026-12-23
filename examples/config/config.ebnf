@@ -1,0 +1,12 @@
+(* Whitespace and comments are allowed between tokens; see main.go. *)
+
+config  = setting* section*
+section = <'['> name <']'> setting*
+setting = name <'='> value
+<value> = string | number | boolean | list
+list    = <'['> (value (<','> value)* <','>?)? <']'>
+
+name    = #'[A-Za-z_][\w-]*'
+string  = #'"([^"\\\n]|\\.)*"'
+number  = #'-?[0-9]+\b'
+boolean = #'(true|false)\b'

@@ -302,7 +302,7 @@ func TestRep(t *testing.T) {
 	wantParses(t, p, "a", nil, `[:S [:A "a"] [:A]]`, `[:S [:A] [:A "a"]]`)
 }
 
-func TestStringCI(t *testing.T) {
+func TestFoldedStrings(t *testing.T) {
 	const kelvin, longS = "\u212a", "ſ"
 	if len(kelvin) == len("k") {
 		t.Fatal("the point of this test is that the lengths differ")

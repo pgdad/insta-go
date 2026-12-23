@@ -1,0 +1,5 @@
+query     = condition (<'and'> condition)*
+condition = field operator value
+field     = #'[a-z]+'
+operator  = '=' | '<' | '>'
+value     = #'[0-9]+'
