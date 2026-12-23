@@ -1,0 +1,12 @@
+(* Arithmetic, with every construct that EBNF has. *)
+expr     = sum
+<sum>    = product | add | sub
+add      = sum <'+'> product
+sub      = sum <'-'> product
+<product> = factor / mul
+mul      = product <"*"> factor
+<factor> = number | name | <'('> sum <')'> | call
+number   = #'[0-9]+(?:\.[0-9]+)?'
+name     = !keyword #"\p{L}\w*"
+keyword  = ('let' | 'in') &#'\W|$'
+call     = name <'['> [sum {<';'> sum}] <']'> '!'* '?'? '~'+ Epsilon
