@@ -265,7 +265,8 @@ func (p *parse) next() (result, bool) {
 	}
 }
 
-// runFallback runs the most recent fallback at the rightmost position.
+// runFallback runs the most recent fallback at the rightmost position that
+// does not have to wait for another one.
 func (p *parse) runFallback() {
 	at := p.fallbackAt[0]
 	list := p.fallbacks[at]
@@ -640,7 +641,7 @@ func equalFold(a, b rune) bool {
 
 func (p *parse) logf(format string, args ...any) {
 	if p.trace != nil {
-		fmt.Fprintf(p.trace, format, args...)
+		_, _ = fmt.Fprintf(p.trace, format, args...)
 	}
 }
 
