@@ -1,6 +1,7 @@
 package insta
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -48,4 +49,17 @@ func TestNoLostParses(t *testing.T) {
 	wantParses(t, grammarOf(t,
 		Rule{"S", Alt(String("a"), Cat(Rep(1, 2, NT("D")), String("z")), Cat(Rep(1, Unbounded, NT("D")), String("z")))},
 		Rule{"D", Alt(NT("D"), String("a"))}), "a", nil, `[:S "a"]`)
+}
+
+// Comments in a grammar with a syntax error once made for exponential time.
+func TestCommentsInBadGrammar(t *testing.T) {
+	for _, g := range []string{
+		"S = " + strings.Repeat("'a' (*x*) ", 200) + ")",
+		"S = " + strings.Repeat("'a' (*x*) | (*y*)", 200) + ")",
+		strings.Repeat("S = 'a' (*x*) ; (*y*)\n", 200) + ")",
+	} {
+		if p, err := New(g); err == nil {
+			t.Errorf("no error; parser is %s", p)
+		}
+	}
 }

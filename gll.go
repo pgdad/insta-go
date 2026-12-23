@@ -46,6 +46,26 @@ type memo struct {
 	fullListeners []*listener // want results that reach the end of text
 	results       resultSet   // results that do not reach the end of text
 	fullResults   resultSet   // results that do
+
+	// repeated is used if expr is a repetition. For plain and for full
+	// requests, it has the content and end of every sequence of items from
+	// which the repetition was continued. Different paths can lead to the
+	// same state if content is hidden, for example with whitespace that can
+	// be split in several ways. Following all of them would take
+	// exponential time.
+	repeated *[2]resultSet
+}
+
+// repeatedFrom records that the repetition m continues after the items in r. It
+// returns false if that is not new.
+func (m *memo) repeatedFrom(r result, full bool) bool {
+	if m.repeated == nil {
+		m.repeated = new([2]resultSet)
+	}
+	if full {
+		return m.repeated[1].add(r)
+	}
+	return m.repeated[0].add(r)
 }
 
 // A resultSet is a set that remembers insertion order.
@@ -431,6 +451,9 @@ func (p *parse) receive(l *listener, r result) {
 			return
 		}
 		sofar := concat(l.sofar, r.val)
+		if !l.target.repeatedFrom(result{sofar, r.end}, l.full) {
+			return
+		}
 		if !l.full || r.end < len(p.text) {
 			p.request(r.end, l.target.expr.kids[0], &listener{
 				kind: listenPlus, full: l.full, target: l.target, sofar: sofar, prev: r.end,
