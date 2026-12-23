@@ -1,0 +1,14 @@
+// Print the primes below 30.
+n = 2
+while n < 30 {
+    d = 2
+    prime = 1
+    while d * d < n + 1 {
+        if n % d == 0 {
+            prime = 0
+        }
+        d = d + 1
+    }
+    if prime { print n }
+    n = n + 1
+}
