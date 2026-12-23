@@ -25,6 +25,12 @@ func isRuleNameRune(i int, r rune) bool {
 	return !strings.ContainsRune(", \r\t\n<>(){}[]+*?:=|'\"#&!;./", r)
 }
 
+// Named tokens rather than plain Regexps, for the sake of error messages.
+var (
+	stringLiteral = Match("string", Must(compileStdRegexp(`'[^'\\]*(?:\\.[^'\\]*)*'|"[^"\\]*(?:\\.[^"\\]*)*"`)))
+	regexpLiteral = Match("regexp", Must(compileStdRegexp(`#'[^'\\]*(?:\\.[^'\\]*)*'|#"[^"\\]*(?:\\.[^"\\]*)*"`)))
+)
+
 func newEBNFParser(isName func(i int, r rune) bool) *Parser {
 	// name matches a whole word that could be a rule name.
 	name := func(s string) int {
@@ -84,8 +90,8 @@ func newEBNFParser(isName func(i int, r rune) bool) *Parser {
 		{"paren", between("(", ")")},
 		{"hide", between("<", ">")},
 		{"cat", Plus(Cat(ws, Alt(NT("factor"), NT("look"), NT("neg")), ws))},
-		{"string", Alt(Regexp(`'[^'\\]*(?:\\.[^'\\]*)*'`), Regexp(`"[^"\\]*(?:\\.[^"\\]*)*"`))},
-		{"regexp", Alt(Regexp(`#'[^'\\]*(?:\\.[^'\\]*)*'`), Regexp(`#"[^"\\]*(?:\\.[^"\\]*)*"`))},
+		{"string", stringLiteral},
+		{"regexp", regexpLiteral},
 		{"opt", Alt(between("[", "]"), postfix("?"))},
 		{"star", Alt(between("{", "}"), postfix("*"))},
 		{"plus", postfix("+")},

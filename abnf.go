@@ -69,7 +69,7 @@ var abnfParser = sync.OnceValue(func() *Parser {
 		{"neg", Cat(tok("!"), ws, NT("element"))},
 		{"char-val", Alt(Regexp(`"[ !#-~]*"`), Regexp(`'[ -&(-~]*'`))},
 		{"num-val", Alt(number("[bB]", "[01]"), number("[dD]", "[0-9]"), number("[xX]", "[0-9a-fA-F]"))},
-		{"regexp", Alt(Regexp(`#'[^'\\]*(?:\\.[^'\\]*)*'`), Regexp(`#"[^"\\]*(?:\\.[^"\\]*)*"`))},
+		{"regexp", regexpLiteral},
 	}))
 })
 
