@@ -80,3 +80,21 @@ func TestOptimizeMemoryInfiniteAmbiguity(t *testing.T) {
 		}
 	}
 }
+
+func TestRegexpPrintsParsable(t *testing.T) {
+	for _, pattern := range []string{`"`, `\"`, `'`, `\'`, "\n", "\\\n", "\\\t", `\\`, `\\"`, `[^"'\\]`} {
+		p := grammarOf(t, Rule{"S", Regexp(pattern)})
+		q, err := New(p.String())
+		if err != nil {
+			t.Errorf("%q: %v", pattern, err)
+			continue
+		}
+		for _, text := range []string{`"`, `'`, `\`, "\n", "\t", `\"`} {
+			_, err1 := p.Parse(text)
+			_, err2 := q.Parse(text)
+			if (err1 == nil) != (err2 == nil) {
+				t.Errorf("%q on %q: error %v before and %v after the round trip", pattern, text, err1, err2)
+			}
+		}
+	}
+}
