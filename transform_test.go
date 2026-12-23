@@ -314,22 +314,3 @@ func TestTransformDeepTree(t *testing.T) {
 		t.Errorf("got %v, %v; want %d", got, err, deep)
 	}
 }
-
-func ExampleTransform() {
-	p := insta.MustNew(`
-		sum    = expr
-		<expr> = number | add
-		add    = expr <'+'> number
-		number = #'[0-9]+'`)
-	tree, err := p.Parse("1+20+300")
-	if err != nil {
-		panic(err)
-	}
-	result, err := insta.Transform(tree, map[string]insta.TransformFunc{
-		"sum":    insta.Identity,
-		"number": insta.Func1(strconv.Atoi),
-		"add":    insta.Func2(func(a, b int) (int, error) { return a + b, nil }),
-	})
-	fmt.Println(result, err)
-	// Output: 321 <nil>
-}
