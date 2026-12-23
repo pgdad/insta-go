@@ -44,7 +44,13 @@ type Expr struct {
 	min, max int
 	kids     []*Expr
 	matcher  Matcher
-	id       uint64 // identity of an opMatch expression
+
+	// id tells apart opMatch and opRegexp expressions that look the same.
+	// Matchers need not be comparable. Equal regexps are kept separate, as
+	// in instaparse, because the engine does not report the failure of a
+	// full request if the same expression was already requested in the plain
+	// version: #'b*' #'b*' would fail without saying what was expected.
+	id uint64
 }
 
 // A Matcher recognizes a token at the start of a string. MatchPrefix returns
@@ -102,15 +108,15 @@ func Regexp(pattern string) *Expr {
 	if pattern == "" {
 		return epsilon
 	}
-	return &Expr{op: opRegexp, text: pattern}
+	return &Expr{op: opRegexp, text: pattern, id: exprIDs.Add(1)}
 }
 
-var matchIDs atomic.Uint64
+var exprIDs atomic.Uint64
 
 // Match recognizes a token with arbitrary Go code. The name describes the
 // token in error messages and when the grammar is printed.
 func Match(name string, m Matcher) *Expr {
-	return &Expr{op: opMatch, text: name, matcher: m, id: matchIDs.Add(1)}
+	return &Expr{op: opMatch, text: name, matcher: m, id: exprIDs.Add(1)}
 }
 
 // NT refers to the rule (non-terminal) called name.
