@@ -1,0 +1,33 @@
+(* Whitespace and comments are allowed between tokens; see main.go. *)
+
+program     = statement*
+<statement> = assign | print | if | while
+assign      = identifier <'='> expr
+print       = <word-print> expr
+if          = <word-if> expr block (<word-else> block)?
+while       = <word-while> expr block
+block       = <'{'> statement* <'}'>
+
+(* From the loosest to the tightest binding. Rules such as sum have hidden
+   tags, so that only actual operations leave a node in the tree. *)
+<expr>      = sum | less | equal
+less        = sum <'<'> sum
+equal       = sum <'=='> sum
+<sum>       = product | add | sub
+add         = sum <'+'> product
+sub         = sum <'-'> product
+<product>   = operand | mul | div | mod
+mul         = product <'*'> operand
+div         = product <'/'> operand
+mod         = product <'%'> operand
+<operand>   = number | identifier | <'('> expr <')'>
+
+number      = #'[0-9]+'
+
+(* The \b makes the keywords whole words, so that iffy is an identifier. *)
+identifier  = !keyword #'[a-z]\w*'
+keyword     = word-if | word-else | word-while | word-print
+word-if     = #'if\b'
+word-else   = #'else\b'
+word-while  = #'while\b'
+word-print  = #'print\b'
