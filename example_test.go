@@ -776,6 +776,24 @@ func ExampleWithAutoWhitespace_comments() {
 	// [:sentence [:word "abc"] [:word "def"]] <nil>
 }
 
+func ExampleWithAutoWhitespace_spans() {
+	p := insta.MustNew(`
+		words = word+
+		word  = #'[a-z]+'`, insta.WithAutoWhitespace(insta.StandardWhitespace()))
+	text := "abc  def"
+	tree, _ := p.Parse(text)
+	for n := range tree.Nodes() {
+		start, end, _ := n.Span()
+		// The skipped whitespace belongs to the rule. The token itself is
+		// at the end.
+		token := end - len(n.Text())
+		fmt.Printf("%q %q\n", text[start:end], text[token:end])
+	}
+	// Output:
+	// "abc" "abc"
+	// "  def" "def"
+}
+
 func ExampleCommaWhitespace() {
 	p := insta.MustNew(`
 		vector = <'['> number* <']'>
@@ -973,6 +991,20 @@ func ExampleTransform_evaluator() {
 	// [:expr [:add [:sub [:number "1"] [:div [:number "2"] [:sub [:number "3"] [:number "4"]]]] [:mul [:number "5"] [:number "6"]]]]
 	// 33 <nil>
 	// transforming div at offset 0: division by zero
+}
+
+func ExampleTransform_hiddenRoot() {
+	p := insta.MustNew(`
+		<numbers> = number (<' '> number)*
+		number    = #'[0-9]+'`)
+	tree, _ := p.Parse("1 22")
+	result, _ := insta.Transform(tree, map[string]insta.TransformFunc{
+		"number": insta.Func1(strconv.Atoi),
+	})
+	// The root has no tag, so no function applies to it: it stays a node.
+	fmt.Println(result.(*insta.Node).Children)
+	// Output:
+	// [1 22]
 }
 
 func ExampleTransformError() {
