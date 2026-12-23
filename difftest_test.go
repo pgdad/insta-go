@@ -26,12 +26,6 @@ var difftestCorpus = flag.String("difftest.corpus", "testdata/difftest.jsonl.gz"
 // is well above the limit used for the corpus, because the order differs.
 const maxParses = 100
 
-// maxOverlooked is how many sets of parses may be incomplete. Both
-// implementations stop looking for more parses once a round of the search
-// finds only trees that are already known. So for highly ambiguous grammars
-// each may overlook some, depending on the order in which it finds them.
-const maxOverlooked = 20
-
 // A diffCase is a grammar together with the answers that the original
 // instaparse gave. See internal/difftest for how the corpus is made.
 type diffCase struct {
@@ -75,7 +69,7 @@ type diffParses struct {
 // diffStats counts what was compared, and what could not be.
 type diffStats struct {
 	texts, sets, parses, spans, failures                                        atomic.Int64
-	cutOff, missed, overlooked, printed, order, spansSkipped, optimizedMistakes atomic.Int64
+	cutOff, missed, printed, order, spansSkipped, optimizedMistakes atomic.Int64
 }
 
 // TestDifferential replays the answers of the original instaparse.
@@ -111,11 +105,6 @@ func TestDifferential(t *testing.T) {
 		stats.texts.Load(), stats.parses.Load(), stats.sets.Load(), stats.spans.Load(), stats.failures.Load())
 	t.Logf("%d sets of parses are too large to compare more than their minimum size", stats.cutOff.Load())
 	t.Logf("%d sets of parses in which instaparse overlooked some", stats.missed.Load())
-	overlooked := stats.overlooked.Load()
-	t.Logf("%d sets of parses in which we overlooked some", overlooked)
-	if overlooked > maxOverlooked {
-		t.Errorf("overlooked parses in %d cases, want at most %d", overlooked, maxOverlooked)
-	}
 	t.Logf("%d failures that differ in what is followed by end-of-string", stats.order.Load())
 	t.Logf("%d grammars printed by instaparse with different parentheses", stats.printed.Load())
 	t.Logf("spans of %d parses skipped because they are ambiguous", stats.spansSkipped.Load())
@@ -214,12 +203,7 @@ func (want *diffParses) compare(t *testing.T, stats *diffStats, what string,
 		stats.cutOff.Add(1) // only the number of parses is compared
 	}
 	if missing := without(want.Trees, got); complete && len(missing) > 0 {
-		// These are correct, but see the comment on maxOverlooked.
-		stats.overlooked.Add(1)
-		t.Logf("%s: %d overlooked, such as %s", what, len(missing), missing[0])
-		if len(got) == 0 {
-			t.Errorf("%s: no result", what)
-		}
+		t.Errorf("%s: %d overlooked, such as %s", what, len(missing), missing[0])
 	}
 	surplus := without(without(got, want.Trees), want.Missed)
 	if !want.Unchecked && len(surplus) > 0 {

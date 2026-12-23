@@ -46,17 +46,10 @@ were skipped to get the 1000 random grammars of the corpus. With the flag
 - Instaparse prints `:end-of-string` where we print `end-of-string`.
 - Instaparse sometimes has `nil` as the reason for a failed negative lookahead.
   We always say `NOT ...`.
-- **Overlooked parses.** Both implementations look for further parses in rounds,
-  and stop after a round that produces only known trees, although a later one
-  might produce new ones. Which parses are overlooked depends on the order of
-  the search. The order differs because instaparse iterates over hash sets, and
-  because it distinguishes some intermediate results that we regard as equal
-  (`"a"` and a sequence containing only `"a"`). A parse that only we find must
-  be confirmed by the referee; those that only instaparse finds are limited in
-  number by `maxOverlooked`. Whether there is any parse at all is not affected.
 - `X (followed by end-of-string)` may be missing from the expectations if plain
-  `X` is among them, for the same reason: an expression is not tried again if it
-  was tried before, even if this time the text would have to end after it.
+  `X` is among them, depending on the order of the search: an expression is not
+  tried again if it was tried before, even if this time the text would have to
+  end after it.
 - If trees differ only in the spans of their nodes, only one of them is
   returned, and it is unspecified which. Spans are therefore only compared where
   the tree determines them.
@@ -74,17 +67,24 @@ were skipped to get the 1000 random grammars of the corpus. With the flag
   and `<('a' | 'b') 'c'>` as `<"a" | "b" "c">`. They also have superfluous ones:
   `<'a' 'b'>?` is printed as `(<"a" "b">)?`. The test ignores parentheses here,
   but checks that a parser made from *our* printed grammar gives the same parses.
+- **Overlooked parses.** Instaparse looks for further parses in rounds, and stops
+  after a round that produces only known trees, although a later one might
+  produce new ones. For example it finds only one of the two parses of the empty
+  text with `S = 'b'? / ('b' 'a' | A?)`, `A = 'a'*`. We continue as long as there
+  is unfinished work that can lead to a parse of the whole text (see `live.go`),
+  so we have to find every parse that instaparse finds. A parse that only we find
+  must be confirmed by the referee.
+- Nested negative lookahead at the same position can be evaluated in the wrong
+  order, so that the outer one succeeds because the inner one is still
+  undecided. The result then depends on the order of unordered alternatives:
 
-## A mistake of both
+      S = !(N 'a') 'a' | !N 'b'        accepts "a", which is wrong
+      S = !N 'b' | !(N 'a') 'a'        rejects "a"
+      N = !'c'
 
-Nested negative lookahead at the same position can be evaluated in the wrong
-order, so that the outer one succeeds because the inner one is still undecided.
-The result then depends on the order of unordered alternatives:
-
-    S = !(N 'a') 'a' | !N 'b'        accepts "a", which is wrong
-    S = !N 'b' | !(N 'a') 'a'        rejects "a"
-    N = !'c'
-
-This is not a paradoxical grammar. Since the behavior is the same in both, the
-test does not notice; only the referee does. The corpus has no such case, but
-about one in 2000 random grammars does.
+  The same happens with an ordered choice inside a negative lookahead. These are
+  not paradoxical grammars. We wait with a negative lookahead until everything
+  that its operand depends on is decided, and reject "a" in both cases (see
+  `TestNegationOrder`). The corpus has no such case, but about one in 2000 random
+  grammars does. With other corpora the test can therefore report failures that
+  are mistakes of instaparse; the referee tells which.
