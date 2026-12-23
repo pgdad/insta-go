@@ -41,7 +41,7 @@ func TestRoundTripMeaning(t *testing.T) {
 	n := 0
 	for range 1000 {
 		g := gen.grammar()
-		if !printable(g[0].Expr) || !printable(g[1].Expr) || !printable(g[2].Expr) {
+		if paradoxical(g) || !printable(g[0].Expr) || !printable(g[1].Expr) || !printable(g[2].Expr) {
 			continue
 		}
 		n++

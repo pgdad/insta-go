@@ -293,15 +293,38 @@ func (p *parse) runFallback() {
 // negative lookahead cannot as long as there is another fallback that might
 // still make its operand match. If they all wait for each other, the grammar is
 // paradoxical, and it is as good as any to run the last one.
+//
+// All elements of list are for the same position, and there is no other work
+// left at this position or further to the right.
 func readyFallback(list []fallback) int {
 	for i, f := range slices.Backward(list) {
-		if f.alt != nil || !slices.ContainsFunc(list, func(g fallback) bool {
-			return g.target != f.target && f.target.expr.waitsFor[g.target.expr]
+		if f.alt != nil {
+			return i
+		}
+		seen := map[*memo]bool{f.target: true}
+		if !slices.ContainsFunc(list, func(g fallback) bool {
+			return g.target != f.target && g.target.mayAffect(f.target, seen)
 		}) {
 			return i
 		}
 	}
 	return len(list) - 1
+}
+
+// mayAffect reports whether a result for m could reach target, a memo for the
+// same position, by way of the present listeners. Memos in seen are known not
+// to lead to target, and further ones are added.
+func (m *memo) mayAffect(target *memo, seen map[*memo]bool) bool {
+	if seen[m] {
+		return false
+	}
+	seen[m] = true
+	reaches := func(l *listener) bool {
+		// Whatever starts further to the left cannot influence target.
+		return l.target == target ||
+			l.target != nil && l.target.index == m.index && l.target.mayAffect(target, seen)
+	}
+	return slices.ContainsFunc(m.listeners, reaches) || slices.ContainsFunc(m.fullListeners, reaches)
 }
 
 func (p *parse) addFallback(f fallback) {

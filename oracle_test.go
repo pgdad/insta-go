@@ -2,6 +2,7 @@ package insta
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -16,39 +17,128 @@ type posSet uint32
 
 func (s posSet) has(i int) bool { return s>>i&1 != 0 }
 
-// An oracle decides whether expressions match, by computing the least fixpoint
-// of the match relation.
+// An oracle decides whether expressions match.
 type oracle struct {
 	g    Grammar
 	text string
 	ends map[string][]posSet // rule name, start -> possible ends
 	good map[*Node]bool      // results of derives
 	work int                 // steps taken by forests
+
+	// denied is what negative lookahead takes to be true.
+	denied map[string][]posSet
 }
 
+// newOracle computes what g matches at each position of text, according to the
+// well-founded semantics of negation: alternately compute an upper and a lower
+// bound of everything that matches, using the previous bound as the subject of
+// negative lookahead. It panics if they do not meet, that is, if the grammar is
+// paradoxical.
 func newOracle(g Grammar, text string) *oracle {
-	o := &oracle{g: g, text: text, ends: make(map[string][]posSet), good: make(map[*Node]bool)}
-	for _, r := range g {
-		o.ends[r.Name] = make([]posSet, len(text)+1)
+	o := &oracle{g: g, text: text, good: make(map[*Node]bool)}
+	subjects := Grammar{} // of negative lookahead, as rules of their own
+	var lift func(e *Expr) *Expr
+	lift = func(e *Expr) *Expr {
+		e = e.mapKids(lift)
+		if e.op == opNeg {
+			name := fmt.Sprintf("subject %d", len(subjects))
+			subjects = append(subjects, Rule{name, e.kids[0]})
+			return Neg(NT(name))
+		}
+		return e
 	}
-	// Lookahead only refers to later rules, so work backwards, and finish
-	// one rule before starting with the next. Without lookahead there may
-	// be mutual recursion, so repeat the whole procedure.
-	for changed := true; changed; {
-		changed = false
-		for _, r := range slices.Backward(g) {
-			for again := true; again; {
-				again = false
+	rules := append(g.mapExprs(lift), subjects...)
+
+	fixpoint := func(denied map[string][]posSet) map[string][]posSet {
+		o.denied, o.ends = denied, make(map[string][]posSet)
+		for _, r := range rules {
+			o.ends[r.Name] = make([]posSet, len(text)+1)
+		}
+		for changed := true; changed; {
+			changed = false
+			for _, r := range rules {
 				for i := range len(text) + 1 {
 					if e := o.match(r.Expr, i); e != o.ends[r.Name][i] {
 						o.ends[r.Name][i] = e
-						again, changed = true, true
+						changed = true
 					}
 				}
 			}
 		}
+		return o.ends
 	}
-	return o
+	same := func(a, b map[string][]posSet) bool {
+		return maps.EqualFunc(a, b, slices.Equal[[]posSet])
+	}
+	upper := fixpoint(nil)
+	for {
+		lower := fixpoint(upper)
+		if same(lower, upper) {
+			return o
+		}
+		next := fixpoint(lower)
+		if same(next, upper) {
+			panic("paradoxical grammar:\n" + g.String())
+		}
+		upper = next
+	}
+}
+
+// paradoxical reports whether the subject of a negative lookahead may refer to
+// the lookahead itself without consuming any text in between.
+func paradoxical(g Grammar) bool {
+	nullable := make(map[string]bool)
+	var empty func(e *Expr) bool
+	empty = func(e *Expr) bool {
+		switch e.op {
+		case opEpsilon, opOpt, opStar, opLook, opNeg:
+			return true
+		case opNT:
+			return nullable[e.text]
+		case opCat:
+			return !slices.ContainsFunc(e.kids, func(k *Expr) bool { return !empty(k) })
+		case opAlt, opOrd:
+			return slices.ContainsFunc(e.kids, empty)
+		case opPlus:
+			return empty(e.kids[0])
+		case opRep:
+			return e.min == 0 || empty(e.kids[0])
+		}
+		return false
+	}
+	for range g {
+		for _, r := range g {
+			nullable[r.Name] = empty(r.Expr)
+		}
+	}
+	// reaches reports whether e can need target at the same position.
+	var reaches func(e, target *Expr, seen map[string]bool) bool
+	reaches = func(e, target *Expr, seen map[string]bool) bool {
+		if e == target {
+			return true
+		}
+		if e.op == opNT {
+			if seen[e.text] {
+				return false
+			}
+			seen[e.text] = true
+			return reaches(g.Lookup(e.text), target, seen)
+		}
+		for _, k := range e.kids {
+			if reaches(k, target, seen) {
+				return true
+			}
+			if e.op == opCat && !empty(k) {
+				break
+			}
+		}
+		return false
+	}
+	var bad func(e *Expr) bool
+	bad = func(e *Expr) bool {
+		return e.op == opNeg && reaches(e.kids[0], e, make(map[string]bool)) || slices.ContainsFunc(e.kids, bad)
+	}
+	return slices.ContainsFunc(g, func(r Rule) bool { return bad(r.Expr) })
 }
 
 func (o *oracle) matchAll(e *Expr, from posSet) posSet {
@@ -93,8 +183,13 @@ func (o *oracle) match(e *Expr, i int) posSet {
 		return o.repeat(e.kids[0], here, 1, Unbounded)
 	case opRep:
 		return o.repeat(e.kids[0], here, e.min, e.max)
-	case opLook, opNeg:
-		if (o.match(e.kids[0], i) != 0) == (e.op == opLook) {
+	case opLook:
+		if o.match(e.kids[0], i) != 0 {
+			return here
+		}
+		return 0
+	case opNeg:
+		if o.denied == nil || o.denied[e.kids[0].text][i] == 0 {
 			return here
 		}
 		return 0
@@ -234,7 +329,7 @@ func checkSpans(root *Node, text string) error {
 type grammarGen struct {
 	*rand.Rand
 	names     []string
-	lookahead bool // use Look and Neg, whose operands refer to later rules only
+	lookahead bool // use Look and Neg
 	acyclic   bool // rules refer to later rules only
 }
 
@@ -242,21 +337,17 @@ func (g *grammarGen) grammar() Grammar {
 	var rules Grammar
 	for i, name := range g.names {
 		from := 0
-		if g.lookahead {
-			from = i
-		}
 		if g.acyclic {
 			from = i + 1
 		}
-		rules = append(rules, Rule{name, g.expr(3, from, i)})
+		rules = append(rules, Rule{name, g.expr(3, from)})
 	}
 	return rules
 }
 
-// expr returns an expression for the rule with the given index. It may refer
-// to rules starting at index from.
-func (g *grammarGen) expr(depth, from, rule int) *Expr {
-	kid := func() *Expr { return g.expr(depth-1, from, rule) }
+// expr returns an expression that may refer to rules starting at index from.
+func (g *grammarGen) expr(depth, from int) *Expr {
+	kid := func() *Expr { return g.expr(depth-1, from) }
 	n := 12
 	if g.lookahead {
 		n = 14
@@ -296,9 +387,9 @@ func (g *grammarGen) expr(depth, from, rule int) *Expr {
 		}
 		return Rep(lo, lo+g.IntN(3), kid())
 	case 12:
-		return Look(g.expr(depth-1, rule+1, rule))
+		return Look(kid())
 	default:
-		return Neg(g.expr(depth-1, rule+1, rule))
+		return Neg(kid())
 	}
 }
 
@@ -324,10 +415,13 @@ func TestOracleRecognition(t *testing.T) {
 			matched := 0
 			for range count {
 				g := gen.grammar()
+				if paradoxical(g) {
+					continue
+				}
 				p := grammarOf(t, g...)
 				for _, text := range texts {
 					o := newOracle(g, text)
-					want := o.match(NT("S"), 0).has(len(text))
+					want := o.ends["S"][0].has(len(text))
 					for _, opts := range [][]ParseOption{nil, {OptimizeMemory()}} {
 						tree, err := p.Parse(text, opts...)
 						if got := err == nil; got != want {

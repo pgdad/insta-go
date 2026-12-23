@@ -13,6 +13,8 @@ func TestNegationOrder(t *testing.T) {
 		"S = X 'c' | !X 'a'; X = 'x' / 'a'",
 		"S = !X 'a' | X 'c'; X = 'x' / 'y' / 'z' / 'a'",
 		"S = !X 'a' | X 'c'; X = !Y 'a'; Y = 'x' / 'b'",
+		"S = !(N 'a') 'a' | !N 'b'; N = !'c'",
+		"S = !N 'b' | !(N 'a') 'a'; N = !'c'",
 	} {
 		wantParses(t, MustNew(g), "a", nil)
 	}
@@ -22,6 +24,16 @@ func TestNegationOrder(t *testing.T) {
 	} {
 		wantParses(t, MustNew(g), "a", nil, `[:S "a"]`)
 	}
+}
+
+// The rules need each other's negation, but never at the same position, so this
+// is not a paradox.
+func TestNegationRecursion(t *testing.T) {
+	p := grammarOf(t,
+		Rule{"S", Opt(Cat(Plus(NT("B")), Neg(NT("A"))))},
+		Rule{"A", Look(Neg(Cat(NT("S"), String("b"), NT("B"))))},
+		Rule{"B", Ord(Rep(2, Unbounded, Plus(String("a"))), Cat(String("a"), Alt(String("b"), NT("A"))))})
+	wantParses(t, p, "aaaa", nil)
 }
 
 // TestNoLostParses has grammars where one alternative brings up a parse that is

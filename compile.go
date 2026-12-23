@@ -25,10 +25,6 @@ type pnode struct {
 	matcher  Matcher
 	expr     *Expr // for messages
 	id       int
-
-	// waitsFor holds, for an opNeg, the ordered choices and negative
-	// lookaheads that its operand may depend on.
-	waitsFor map[*pnode]bool
 }
 
 // A reduction says what becomes of a rule body's result.
@@ -77,34 +73,7 @@ func compile(g Grammar, compileRegexp func(string) (Matcher, error)) (*program, 
 			n.target = bodies[n.text]
 		}
 	}
-	for _, n := range pr.interned {
-		if n.op == opNeg {
-			n.waitsFor = n.kids[0].deferring()
-		}
-	}
 	return pr, nil
-}
-
-// deferring returns the nodes reachable from n that use fallbacks.
-func (n *pnode) deferring() map[*pnode]bool {
-	found := make(map[*pnode]bool)
-	seen := make(map[*pnode]bool)
-	var visit func(*pnode)
-	visit = func(n *pnode) {
-		if n == nil || seen[n] {
-			return
-		}
-		seen[n] = true
-		if n.op == opOrd || n.op == opNeg {
-			found[n] = true
-		}
-		visit(n.target)
-		for _, k := range n.kids {
-			visit(k)
-		}
-	}
-	visit(n)
-	return found
 }
 
 func (pr *program) intern(e *Expr, red reduction, tag string) (*pnode, error) {
