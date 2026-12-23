@@ -224,7 +224,7 @@ func TestABNFNotation(t *testing.T) {
 		{`& (a b) c`, `&(a b) c`},
 		{`!a b`, `!a b`},
 		{`! 'x' b`, `!"x" b`},
-		{`*!a`, `!a*`},
+		{`*!a`, `(!a)*`},
 
 		{`*a`, `a*`},
 		{`* a`, `a*`},
